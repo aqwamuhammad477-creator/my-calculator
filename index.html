@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Integration Calculator</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Math.js for parsing and calculating -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <!-- Chart.js for visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-4xl">
+        <h1 class="text-2xl font-bold text-gray-800 mb-6 text-center">Definite Integral Calculator</h1>
+        
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <!-- Inputs -->
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Function f(x)</label>
+                    <input type="text" id="functionInput" value="x^2" 
+                        class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 font-mono"
+                        placeholder="e.g. sin(x) + 2">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Lower Bound (a)</label>
+                        <input type="number" id="lowerBound" value="0" step="any"
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Upper Bound (b)</label>
+                        <input type="number" id="upperBound" value="2" step="any"
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div class="p-4 bg-blue-50 rounded-lg border border-blue-100">
+                    <p class="text-sm text-blue-600 font-semibold uppercase tracking-wider">Result</p>
+                    <p id="resultDisplay" class="text-3xl font-mono font-bold text-blue-900 mt-1">0.00</p>
+                </div>
+
+                <div id="errorMessage" class="text-red-500 text-sm hidden">
+                    Invalid function or bounds.
+                </div>
+            </div>
+
+            <!-- Visualization -->
+            <div class="md:col-span-2 h-64 md:h-full min-h-[300px]">
+                <canvas id="integralChart"></canvas>
+            </div>
+        </div>
+
+        <div class="text-gray-400 text-xs text-center border-t pt-4">
+            Supports: +, -, *, /, ^, sin, cos, tan, log, exp, sqrt, abs
+        </div>
+    </div>
+
+    <script>
+        const ctx = document.getElementById('integralChart').getContext('2d');
+        let chart;
+
+        // Configuration
+        const functionInput = document.getElementById('functionInput');
+        const lowerInput = document.getElementById('lowerBound');
+        const upperInput = document.getElementById('upperBound');
+        const resultDisplay = document.getElementById('resultDisplay');
+        const errorMsg = document.getElementById('errorMessage');
+
+        function initChart() {
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        {
+                            label: 'f(x)',
+                            borderColor: '#3b82f6',
+                            borderWidth: 2,
+                            data: [],
+                            pointRadius: 0,
+                            fill: false
+                        },
+                        {
+                            label: 'Area',
+                            backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                            borderColor: 'transparent',
+                            data: [],
+                            pointRadius: 0,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { type: 'linear', position: 'bottom', grid: { color: '#e5e7eb' } },
+                        y: { grid: { color: '#e5e7eb' } }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        // Simpson's Rule for Numerical Integration
+        function integrate(f, a, b, steps = 1000) {
+            if (steps % 2 !== 0) steps++;
+            const h = (b - a) / steps;
+            let sum = f(a) + f(b);
+
+            for (let i = 1; i < steps; i++) {
+                const x = a + i * h;
+                sum += (i % 2 === 0 ? 2 : 4) * f(x);
+            }
+            return (h / 3) * sum;
+        }
+
+        function update() {
+            try {
+                errorMsg.classList.add('hidden');
+                const expr = math.compile(functionInput.value);
+                const a = parseFloat(lowerInput.value);
+                const b = parseFloat(upperInput.value);
+                
+                const f = (x) => expr.evaluate({x: x});
+
+                // Calculate Result
+                const area = integrate(f, a, b);
+                resultDisplay.innerText = isNaN(area) ? "Error" : area.toLocaleString(undefined, {maximumFractionDigits: 5});
+
+                // Generate Graph Data
+                const points = [];
+                const areaPoints = [];
+                
+                // Determine visible range (slightly wider than a to b)
+                const range = Math.abs(b - a) || 5;
+                const margin = range * 0.5;
+                const startX = Math.min(a, b) - margin;
+                const endX = Math.max(a, b) + margin;
+                const stepSize = (endX - startX) / 100;
+
+                for (let x = startX; x <= endX; x += stepSize) {
+                    const y = f(x);
+                    points.push({x: x, y: y});
+                    
+                    // Area shading logic
+                    if (x >= Math.min(a, b) && x <= Math.max(a, b)) {
+                        areaPoints.push({x: x, y: y});
+                    }
+                }
+
+                chart.data.datasets[0].data = points;
+                chart.data.datasets[1].data = areaPoints;
+                chart.update('none'); // Update without animation for performance
+
+            } catch (e) {
+                errorMsg.classList.remove('hidden');
+                console.error(e);
+            }
+        }
+
+        // Event Listeners
+        [functionInput, lowerInput, upperInput].forEach(el => {
+            el.addEventListener('input', update);
+        });
+
+        // Initialize
+        initChart();
+        update();
+    </script>
+</body>
+</html>
